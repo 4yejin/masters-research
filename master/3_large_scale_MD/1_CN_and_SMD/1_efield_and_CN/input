@@ -1,0 +1,86 @@
+#lammps
+units metal
+boundary p p p
+atom_style charge
+read_data middledata2
+timestep 0.001 #1fs
+
+pair_style nn
+pair_coeff * * potential_saved_bestmodel Zn H O S Sr Ti Zn O
+
+set type 7 charge 2.0       # Zn ion
+set type 4 charge 2.4       # S in SO4
+set type 8 charge -1.1      # O in SO4
+
+group Zn_metal type 1
+group H type 2
+group O_H2O type 3
+group S type 4
+group znion type 7
+group O_SO4 type 8
+
+region slab_mid block EDGE EDGE EDGE EDGE 2.0 5.0 units box
+group zn_mid region slab_mid
+
+velocity zn_mid set 0.0 0.0 0.0
+fix freeze_mid zn_mid setforce 0.0 0.0 0.0
+
+group mobile subtract all zn_mid
+
+# -> 거시적 시스템 PE 기록: 100step(0.1ps) 주기 출력, log.lammps에 3000개 데이터 기록
+thermo 100
+thermo_style custom step temp pe ke etotal press density
+
+# 3. PE (OVITO color coding to use unwrapped dump file)
+compute pe_per_atom all pe/atom
+
+# 4. CN : for color codeing
+# -> 하단 dump 커맨드를 통해 OVITO Color coding 및 Z축 거리별 탈수화 분석에 사용
+compute cn_h2o znion coord/atom cutoff 3.0 group O_H2O
+compute cn_so4 znion coord/atom cutoff 3.5 group S
+
+fix efield mobile efield 0.0 0.0 -0.20 #0.2V/Angstrom = 2000 MV/m
+fix eq_nvt mobile nvt temp 300.0 300.0 0.1
+
+dump 1 all custom 100 dump_wrapped id type x y z c_cn_h2o c_cn_so4 c_pe_per_atom
+dump_modify 1 sort id
+dump 2 all custom 100 dump_unwrapped id type xu yu zu c_cn_h2o c_cn_so4 c_pe_per_atom
+dump_modify 2 sort id
+
+run 100000
+unfix efield
+unfix eq_nvt
+undump 1
+undump 2
+
+reset_timestep 0
+dump 3 all custom 100 dump_wrapped_2 id type x y z c_cn_h2o c_cn_so4 c_pe_per_atom
+dump_modify 3 sort id
+dump 4 all custom 100 dump_unwrapped_2 id type xu yu zu c_cn_h2o c_cn_so4 c_pe_per_atom
+dump_modify 4 sort id
+
+# 1. MSD : 1step마다 샘플링, 100step(0.1ps)주기 출력, 3000개 데이터 기록
+compute msd_h2o O_H2O msd
+compute msd_so4 S msd
+compute msd_znion znion msd
+
+fix m_h2o all ave/time 1 100 100 c_msd_h2o[*] file emsd_h2o.txt
+fix m_so4 all ave/time 1 100 100 c_msd_so4[*] file emsd_so4.txt
+fix m_znion all ave/time 1 100 100 c_msd_znion[*] file emsd_znion.txt
+
+# 2. RDF : 100step마다 샘플링, 1000step(1ps)주기 출력, 300개 덩어리의 데이터
+compute RawRDF all rdf 550 7 3 7 8
+fix out_rdf all ave/time 100 10 1000 c_RawRDF[*] file equil_rdf.txt mode vector
+
+# 3. density profile # ortho로 바꾸기 위해, middledata에서 tilt 손수 제거!
+compute z_chunks all chunk/atom bin/1d z lower 0.1
+fix den_zn znion ave/chunk 10 100 1000 z_chunks density/number file equil_density_zn.txt
+fix den_h2o O_H2O ave/chunk 10 100 1000 z_chunks density/number file equil_density_h2o.txt
+fix den_so4 S ave/chunk 10 100 1000 z_chunks density/number file equil_density_so4.txt
+
+fix eq_nvt mobile nvt temp 300.0 300.0 0.1
+run 300000
+unfix eq_nvt
+undump 3
+undump 4
+write_data finaldata_efield

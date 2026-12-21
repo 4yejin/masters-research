@@ -1,0 +1,91 @@
+#lammps
+units metal
+boundary p p p
+atom_style charge
+read_data ../4_efield_2_only_halt_X/finaldata_efield
+timestep 0.001 #1fs
+
+pair_style nn
+pair_coeff * * potential_saved_bestmodel Zn H O S Sr Ti Zn O
+neigh_modify every 1 delay 0 check yes
+
+molecule h2omol    h2o.txt
+molecule znh2o6mol znh2o6ion.txt
+
+group Zn_metal type 1
+group H type 2
+group O_H2O type 3
+group S type 4
+group znion type 7
+group O_SO4 type 8
+
+# 1. GROUPS
+compute cn_h2o znion coord/atom cutoff 3.0 group O_H2O
+
+thermo 100 
+thermo_style custom step atoms temp pe ke etotal
+
+dump 1 all custom 50 dump.lammpstrj id type x y z c_cn_h2o
+dump_modify 1 sort id
+
+
+# 2. DELETE H2O
+region water_delete block EDGE EDGE EDGE EDGE 20.0 55.0 units box
+
+group in_delete_zone region water_delete
+group O_delete intersect O_H2O in_delete_zone
+run 0
+variable Nremove equal count(O_delete) # Count H2O molecules to remove : 965
+variable Nremove0 equal ${Nremove} # Freeze the current value before atoms are deleted
+variable Nfree equal v_Nremove0-120 # Number of free H2O to put back: Nremove - (20 Zn(H2O)6 x 6 H2O)
+
+print "=============================================="
+print "H2O removed based on O position = ${Nremove0}"
+print "Free H2O to reinsert = ${Nfree}" # 845
+print "=============================================="
+
+delete_atoms overlap 1.20 H O_delete compress no # 1930의 H 삭제
+delete_atoms group O_delete compress no # +965 = 총 2895 atom 삭제 / new total 4749
+
+# 3. INSERT 20 Zn(H2O)6 COMPLEXES
+region zn_insert block EDGE EDGE EDGE EDGE 22.0 53.0 units box
+group new_complex empty
+fix dep_zn new_complex deposit 20 0 5 11111 region zn_insert mol znh2o6mol &
+    near 4.0 attempt 100000 id max units box
+
+run 100 # 여유된다면 200까지
+unfix dep_zn
+
+# 4. INSERT FREE H2O
+region h2o_insert block EDGE EDGE EDGE EDGE 20.0 55.0 units box
+group new_freewater empty # 845개 free H2O
+fix move_newwater new_freewater nve/limit 0.05
+fix lang_newwater new_freewater langevin 300.0 300.0 0.1 44444
+fix dep_h2o new_freewater deposit ${Nfree} 0 5 33333 region h2o_insert &
+    mol h2omol near 1.8 attempt 200000 id max units box
+
+variable Nh2orun equal 5*v_Nfree
+run ${Nh2orun} #4225 (why? Nfree=845, M=5) -> 다시한다면  6000으로 설정
+unfix dep_h2o
+unfix move_newwater
+unfix lang_newwater
+
+# 5. REFRESH TYPE GROUPS
+group H type 2
+group O_H2O type 3
+group znion type 7
+
+# 6. RELAX ONLY THE NEWLY INSERTED FREE WATER
+velocity new_freewater create 300.0 54321 dist gaussian loop local
+
+fix nve_water new_freewater nve/limit 0.05
+fix lang_water new_freewater langevin 300.0 300.0 0.1 98765
+
+# 7. SAVE
+run 20000
+unfix nve_water
+unfix lang_water
+
+write_data addfinal
+
+print "Reconstruction finished."

@@ -1,0 +1,65 @@
+#lammps
+units metal
+boundary p p p
+atom_style charge
+read_data middledata2
+timestep 0.001 #1fs
+
+pair_style nn
+pair_coeff * * potential_saved_bestmodel Zn H O S Sr Ti Zn O
+
+group Zn_metal type 1
+group H type 2
+group O_H2O type 3
+group S type 4
+group znion type 7
+group O_SO4 type 8
+
+region slab_mid block EDGE EDGE EDGE EDGE 2.0 5.0 units box
+group zn_mid region slab_mid
+
+velocity zn_mid set 0.0 0.0 0.0
+fix freeze_mid zn_mid setforce 0.0 0.0 0.0
+
+group target_zn id 389 # ovito에서 Zn ion 하나의 id 찾아서 적어주기! 
+group mobile subtract all zn_mid
+
+# -> 거시적 시스템 PE 기록: 100step(0.1ps) 주기 출력, log.lammps에 3000개 데이터 기록
+thermo 100
+thermo_style custom step temp pe ke etotal press density
+
+# 3. PE (OVITO color coding to use unwrapped dump file)
+compute pe_per_atom all pe/atom
+
+# 4. CN : for color codeing
+# -> 하단 dump 커맨드를 통해 OVITO Color coding 및 Z축 거리별 탈수화 분석에 사용
+compute cn_h2o znion coord/atom cutoff 3.0 group O_H2O
+compute cn_so4 znion coord/atom cutoff 3.5 group S
+
+dump 1 all custom 100 dump_wrapped id type x y z c_cn_h2o c_cn_so4 c_pe_per_atom
+dump_modify 1 sort id
+dump 2 all custom 100 dump_unwrapped id type xu yu zu c_cn_h2o c_cn_so4 c_pe_per_atom
+dump_modify 2 sort id
+
+fix eq_nvt mobile nvt temp 300.0 300.0 0.1
+# cvel: 일정한 속도로 스프링을 당김
+# 5.0: 스프링 상수 K (eV/A^2 단위, 이온이 도망가지 못하게 단단히 묶는 역할)
+# -0.025: 당기는 속도 (A/ps 단위. 마이너스 기호는 타겟을 향해 다가감을 의미)
+# tether NULL NULL 5.5 0.0: X, Y 방향은 자유롭게 풀어두고, Z=5.5 A (표면) 위치로만 당김
+fix pull_smd target_zn smd cvel 5.0 -0.025 tether NULL NULL 7.5 0.0
+
+# fix smd 명령어는 내부적으로 7가지 데이터를 실시간으로 계산해 뱉어냅니다.
+# f_pull_smd[3] : 이온의 실시간 Z 좌표
+# f_pull_smd[6] : Z축 방향으로 작용하는 저항력 (Force)
+# f_pull_smd[7] : 스프링이 한 누적 일 (Accumulated Work = PMF, eV 단위) ★논문 피겨 1순위★
+fix smd_out all ave/time 1 10 100 f_pull_smd[3] f_pull_smd[6] f_pull_smd[7] file smd_pmf_data.txt
+
+# 만약 Z=20에서 Z=5까지 총 15 Angstrom을 초당 0.05 A/ps로 당긴다면
+# 15 / 0.05 = 300 ps (300,000 steps)가 필요
+run 300000
+unfix smd_out
+unfix pull_smd
+unfix eq_nvt
+undump 1
+undump 2
+write_data finaldata_smd

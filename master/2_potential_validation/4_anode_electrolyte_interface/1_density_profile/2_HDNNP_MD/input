@@ -1,0 +1,99 @@
+# LAMMPS
+units metal
+boundary p p p
+atom_style charge
+box tilt large
+read_data finaldata
+timestep 0.001 # 1fs default
+
+pair_style nn
+pair_coeff * * potential_saved_bestmodel Zn H O S Sr Ti
+
+group zn type 1
+group h type 2
+group o type 3
+group water type 2 3
+
+neighbor 2.0 bin
+neigh_modify every 1 delay 0 check yes
+
+# -----------------------
+dump 1 all custom 100 dump_1 id type x y z
+dump_modify 1 sort id
+
+velocity zn set 0.0 0.0 0.0
+fix freeze_all_zn zn setforce 0.0 0.0 0.0
+
+#region zn_core block EDGE EDGE EDGE EDGE 0 7.8 units box side out
+
+# fix는 애초에 0 0 0이니까 움직이는 애들에 대하여만 평균내서 온도 맞춰라~
+compute water_temp water temp 
+thermo 100
+thermo_style custom step c_water_temp pe ke etotal press vol
+thermo_modify temp water_temp
+
+velocity water create 300.0 10000 temp water_temp dist gaussian loop local
+
+fix start water nvt temp 300.0 300.0 0.1
+fix_modify start temp water_temp
+run 100000
+unfix start
+
+fix anneal water nvt temp 300.0 1000.0 0.1
+fix_modify anneal temp water_temp
+run 50000
+unfix anneal
+
+fix anneal2 water nvt temp 1000.0 1000.0 0.1
+fix_modify anneal2 temp water_temp
+run 100000
+unfix anneal2
+
+fix anneal3 water nvt temp 1000.0 300.0 0.1
+fix_modify anneal3 temp water_temp
+run 50000
+unfix anneal3
+
+undump 1
+unfix freeze_all_zn
+
+# ------------------------
+region fixed_mid block EDGE EDGE EDGE EDGE 2 5 units box
+group fixed_region_f region fixed_mid
+group mobile subtract all fixed_region_f
+
+velocity fixed_region_f set 0 0 0
+fix freeze_f fixed_region_f setforce 0 0 0
+
+# 외곽 Zn + 물 그룹의 온도 계산 설정
+compute mobile_temp mobile temp
+
+# 전광판 업데이트~느낌
+thermo_style custom step c_mobile_temp pe ke etotal press vol
+thermo_modify temp mobile_temp
+run 0
+
+velocity mobile create 300.0 50000 temp mobile_temp dist gaussian loop local
+reset_timestep 0
+dump 2 all custom 100 dump_2 id type x y z
+dump_modify 2 sort id
+
+fix eq mobile nvt temp 300.0 300.0 0.1
+fix_modify eq temp mobile_temp
+run 100000
+unfix eq
+
+fix calc mobile nvt temp 300.0 300.0 0.1
+fix_modify calc temp mobile_temp
+
+# Z축 길이 29 Å 기준으로 환산된 비율 사용
+# lower: 0.003448276 (약 0.1 Å 간격)
+compute c_h h chunk/atom bin/1d z lower 0.003448276 units reduced 
+compute c_o o chunk/atom bin/1d z lower 0.003448276 units reduced 
+
+fix profile_h_short h ave/chunk 1 100000 100000 c_h density/number file density_h_aimd_match.txt
+fix profile_o_short o ave/chunk 1 100000 100000 c_o density/number file density_o_aimd_match.txt
+
+run 100000 # 100ps
+undump 2
+write_data finaldata_2

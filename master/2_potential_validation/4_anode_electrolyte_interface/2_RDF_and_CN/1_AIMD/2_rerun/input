@@ -1,0 +1,16 @@
+#lammps
+units metal
+boundary p p p
+atom_style charge
+box tilt large
+read_data datafile # 직접 type 수정한 파일!
+
+pair_style zero 10
+pair_coeff * *
+
+# 1=Zn metal 2=H, 3=O(H2O), 4=S, 5=Znion, 6=O(SO4)
+compute RDF_rerun all rdf 550 5 2 5 3
+fix rdfrerun all ave/time 1 9499 9499 c_RDF_rerun[*] file znrdf_rerun mode vector
+
+rerun dump_new dump x y z box yes #앞의 500step을 지운 dump
+

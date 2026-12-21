@@ -1,0 +1,23 @@
+ISTART = 0
+ICHARG = 2
+
+ALGO = Normal
+PREC = Accurate
+
+EDIFF = 1E-6
+EDIFFG = -0.01
+ENCUT = 600
+
+IBRION = 2
+ISYM = 0
+ISIF = 2
+ISMEAR = 1
+SIGMA = 0.2
+ISPIN = 1
+
+NSW = 99
+
+LREAL = False
+LWAVE = False
+LASPH = False
+LCHARG = False

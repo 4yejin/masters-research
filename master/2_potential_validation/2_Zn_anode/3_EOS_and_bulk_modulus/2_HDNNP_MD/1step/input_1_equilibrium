@@ -1,0 +1,41 @@
+#lammps - step 1 : get equilibrium structure (0K, 0bar)
+units metal 
+boundary p p p
+box tilt large # because, HCP, hexagonal
+atom_style charge
+timestep 0.001 #default, 0.001ps = 1fs
+
+read_data datafile
+replicate 2 2 2
+
+pair_style nn
+pair_coeff * * potential_saved_bestmodel Zn Sr Ti O H S
+
+thermo 100
+thermo_style custom step pe vol press lx ly lz xy xz yz
+ 
+neighbor 2.0 bin #2.0 : default, 작은 시스템이므로 1 사용
+neigh_modify every 1 delay 0 check yes
+
+fix relax all box/relax tri 0 vmax 0.001 #fix 앙상블과 다른 tri!
+minimize 1e-8 1e-10 10000 100000
+unfix relax
+write_data equilibrium_0K
+run 0
+change_box all triclinic remap units box # tilt 최소화허용
+fix relax2 all box/relax tri 0 vmax 0.0001
+minimize 1e-8 1e-10 10000 100000
+unfix relax2
+write_data equilibrium_0K_2
+run 0
+
+variable V0 equal vol
+variable E0 equal pe #pe/atoms
+variable P0 equal press
+variable lx0 equal lx
+variable ly0 equal ly
+variable lz0 equal lz
+print "equilibrium(0K,0bar): ${V0} Å^3, ${E0} eV/atom, lx=${lx0}, ly=${ly0}, lz=${lz0}"
+# Make a EV data file
+print "# Strain Volume(A^3) Energy(eV/atom) Pressure(bar)" file ev_data.txt
+print "0.0000 ${V0} ${E0} ${P0}" append ev_data.txt

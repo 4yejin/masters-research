@@ -1,0 +1,94 @@
+#lammps
+units metal
+boundary p p p
+atom_style charge
+read_data datafile
+
+pair_style nn
+pair_coeff * * potential_saved_bestmodel Zn H O S Sr Ti Zn O
+
+molecule h2omol h2o.txt
+molecule znh2o6mol znh2o6ion.txt
+molecule so4mol so4ion.txt
+
+group H type 2
+group O_H2O type 3
+group S type 4
+group znion type 7
+group O_SO4 type 8
+
+compute cn_h2o znion coord/atom cutoff 3.0 3 #group O_H2O
+compute cn_so4 znion coord/atom cutoff 3.5 4 #group S
+
+thermo 100
+thermo_style custom step pe ke etotal temp press
+dump 1 all custom 100 dump.lammpstrj id type x y z c_cn_so4 c_cn_h2o 
+dump_modify 1 sort id
+
+region elec block EDGE EDGE EDGE EDGE 10.0 96.0 units box
+region ion_bottom block EDGE EDGE EDGE EDGE 13.0 51.0 units box  # Zn 전용 (하단)
+region ion_top block EDGE EDGE EDGE EDGE 55.0 86.0 units box     # SO4 전용 (상단)
+
+fix relax all nve/limit 0.01
+fix thermo all langevin 300.0 300.0 0.1 12345
+ 
+group zn_metal type 1
+fix freeze zn_metal setforce 0.0 0.0 0.0 # 나중에 equilibrium 할때 2~5 중간층 고정
+
+# 이온 각 40개 : 1.0M 농도 
+# 1. Zn 이온 배치 (이온끼리 최소 4.0 A 이상 띄움)
+fix dep_zn all deposit 40 0 3 11111 region ion_bottom mol znh2o6mol near 4.0 attempt 50000
+run 500 # 5스텝마다 1개씩
+unfix dep_zn
+
+# 2. SO4 이온 배치 (기존 Zn와 최소 4.0 A 이상 띄움)
+fix dep_so4 all deposit 40 0 3 22222 region ion_top mol so4mol near 4.0 attempt 50000
+run 500
+unfix dep_so4
+
+# 물이 채워지기 전까지 Zn(H2O)6, SO4 움직이지 못하도록 강제 고정
+group pre_ions type 2 3 4 7 8 
+velocity pre_ions set 0.0 0.0 0.0
+fix freeze_ions pre_ions setforce 0.0 0.0 0.0
+
+# 3. H2O 분자 배치 (이온들 사이 빈 공간에 물 분자 촘촘히 채우기)
+fix dep_h2o all deposit 2100 0 2 33333 region elec mol h2omol near 2.0 attempt 200000
+run 10000
+unfix dep_h2o
+
+unfix relax
+unfix thermo
+
+# minimize 오류방지를 위해 모든 원자들의 소속을 명확히 정적(Static)으로 갱신!
+group H type 2
+group O_H2O type 3
+group S type 4
+group znion type 7
+group O_SO4 type 8
+
+unfix freeze
+region slab_mid block EDGE EDGE EDGE EDGE 2.0 5.0 units box
+group zn_mid region slab_mid
+fix freeze_mid zn_mid setforce 0.0 0.0 0.0
+
+unfix freeze_ions
+group mobile subtract all zn_mid
+minimize 1.0e-4 1.0e-6 1000 10000
+write_data premiddledata
+
+velocity mobile create 300.0 54321 dist gaussian
+
+fix nvt_mobile mobile nvt temp 300.0 300.0 0.1
+run 100000
+unfix nvt_mobile
+write_data middledata1
+
+fix nvt_mobile mobile nvt temp 300.0 300.0 0.1
+run 100000
+unfix nvt_mobile
+write_data middledata2
+
+fix nvt_mobile mobile nvt temp 300.0 300.0 0.1
+run 100000
+unfix nvt_mobile
+write_data middledata3

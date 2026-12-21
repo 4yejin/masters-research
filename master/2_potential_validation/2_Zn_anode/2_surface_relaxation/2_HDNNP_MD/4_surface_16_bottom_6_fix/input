@@ -1,0 +1,29 @@
+#lammps
+units metal
+boundary p p p
+atom_style charge
+box tilt large
+read_data finaldata_POSCAR_datafile # bulk에서 optimize 이후 얻은 파일에 vacuum 삽입
+change_box all triclinic remap units box
+
+pair_style nn
+pair_coeff * * potential_saved_bestmodel Zn H O S Sr Ti
+
+thermo 100
+thermo_style custom step pe fnorm press pxx pyy pzz lx ly lz
+
+region fixed_floor block EDGE EDGE EDGE EDGE 0.0 15.0 units box
+group fixed_region_f region fixed_floor
+variable nfix equal count(fixed_region_f)
+print "Number of fixed atoms = ${nfix}"
+fix freeze_f fixed_region_f setforce 0 0 0
+
+min_style  cg
+min_modify dmax 0.10 line quadratic
+minimize   1.0e-8 1.0e-10 10000 100000
+
+write_data finaldata
+write_dump all custom final.dump id type x y z
+
+# finaldata -> finaldata_POSCAR -> finaldata_POSCAR_datafile
+# surface 시뮬을 위한 datafile 가공

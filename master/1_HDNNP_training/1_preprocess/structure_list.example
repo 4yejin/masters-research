@@ -1,0 +1,11 @@
+[Bulk]
+../reference_data/bulk/OUTCAR_example ::10
+
+[Surface]
+../reference_data/surface/OUTCAR_example ::10
+
+[Electrolyte]
+../reference_data/electrolyte/OUTCAR_example ::10
+
+[Interface]
+../reference_data/interface/OUTCAR_example ::10

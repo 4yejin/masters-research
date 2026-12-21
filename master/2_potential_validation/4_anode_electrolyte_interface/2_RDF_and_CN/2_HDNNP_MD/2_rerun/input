@@ -1,0 +1,14 @@
+#lammps
+units metal
+boundary p p p
+atom_style charge
+box tilt large
+read_data finaldata #datafile 
+
+pair_style zero 10
+pair_coeff * *
+
+compute RDF_rerun all rdf 550 7 2 7 3 # 2=H, 3=O, 7=znion
+fix rdfrerun all ave/time 1 9499 9499 c_RDF_rerun[*] file znrdf_rerun_2 mode vector # 9500 으로 하니까 안나와서
+
+rerun dump_new dump x y z box yes # wrapped no # 앞의 500step을 지운 dump_2를 가공한 파일

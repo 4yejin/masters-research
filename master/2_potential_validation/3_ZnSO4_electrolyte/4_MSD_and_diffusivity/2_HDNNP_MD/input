@@ -1,0 +1,67 @@
+#lammps
+units metal
+boundary p p p
+atom_style charge
+read_data datafile_1 # AIMD * 2x2x2 # not datafile_1 = AIMD와 동일한 크기
+timestep 0.001 #ps = 1fs
+
+pair_style nn
+pair_coeff * * potential_saved_bestmodel H O S Zn Sr Ti O
+
+neighbor 2.0 bin
+neigh_modify delay 0 every 1 check yes
+
+thermo 100
+thermo_style custom step temp pe density vol press 
+
+group S type 3
+compute SObond all coord/atom cutoff 1.6 group S # 1.6angstrom 이내 S 유무(개수)계산
+fix ex all ave/atom 1 1 1 c_SObond
+run 0
+unfix ex
+
+variable select atom "(type==2)&&(c_SObond > 0.5)" # all_O 중 조건 만족 원자 선택
+group OofSO4 variable select
+set group OofSO4 type 7
+variable n_so4o equal count(OofSO4) 
+print "selected O of SO4 atoms = ${n_so4o}"
+
+# H=1, O=2, Zn=4
+group S type 3
+group O type 2
+group Zn type 4
+group H2O type 1 2
+group SO4 type 3 7
+group O_SO4 type 7
+
+velocity all create 300.0 20001 dist gaussian 
+write_data startdata
+
+fix eq all nvt temp 300.0 300.0 0.1
+run 500 # 0.5ps
+unfix eq
+
+reset_timestep 0
+dump dmsd all custom 1 dump_msd id type xu yu zu
+dump_modify dmsd sort id
+
+compute msd_o_h2o O msd com no 
+compute msd_s 	  S msd com no 
+compute msd_zn    Zn msd com no 
+compute msd_h2o   H2O msd com no 
+compute msd_so4   SO4 msd com no 
+compute msd_o_so4 O_SO4 msd com no
+
+fix msd_calc_o_h2o all ave/time 1 1 1 c_msd_o_h2o[1] c_msd_o_h2o[2] c_msd_o_h2o[3] c_msd_o_h2o[4] file msd_o_h2o.txt
+fix msd_calc_s 	   all ave/time 1 1 1 c_msd_s[1] c_msd_s[2] c_msd_s[3] c_msd_s[4] file msd_s.txt
+fix msd_calc_zn    all ave/time 1 1 1 c_msd_zn[1] c_msd_zn[2] c_msd_zn[3] c_msd_zn[4] file msd_zn.txt
+fix msd_calc_h2o   all ave/time 1 1 1 c_msd_h2o[1] c_msd_h2o[2] c_msd_h2o[3] c_msd_h2o[4] file msd_h2o.txt
+fix msd_calc_so4   all ave/time 1 1 1 c_msd_so4[1] c_msd_so4[2] c_msd_so4[3] c_msd_so4[4] file msd_so4.txt
+fix msd_calc_o_so4 all ave/time 1 1 1 c_msd_o_so4[1] c_msd_o_so4[2] c_msd_o_so4[3] c_msd_o_so4[4] file msd_o_so4.txt
+# c : 1 - x, 2 - y, 3 - z, 4 - total
+
+fix prod all nvt temp 300.0 300.0 0.1
+run 99500 # 99.5ps -> AIMD와 비교할 때는 여기서 9.5ps만 사용 
+unfix prod
+undump dmsd
+write_data finaldata

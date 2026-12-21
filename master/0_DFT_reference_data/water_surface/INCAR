@@ -1,0 +1,29 @@
+ISTART = 0
+ICHARG = 2
+
+ALGO = Fast
+PREC = Normal
+
+EDIFF = 0.0001
+ENCUT = 520
+
+IBRION = 0
+ISYM = 0
+NELMIN = 8
+ISIF = 2
+ISMEAR = 0
+SIGMA = 0.05
+ISPIN = 1
+
+MDALGO = 2
+TEBEG = 300
+TEEND = 300
+SMASS = 1
+
+POTIM = 1
+NSW = 5000
+
+LREAL = Auto
+LWAVE = False
+LASPH = False
+LCHARG = False

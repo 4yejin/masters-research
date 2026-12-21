@@ -1,0 +1,64 @@
+#lammps
+units metal
+boundary p p p
+atom_style charge
+box tilt large
+read_data datafile
+timestep 0.001 # 1fs
+
+pair_style nn
+pair_coeff * * potential_saved_bestmodel Zn H O S Sr Ti Zn O #3=H2O, 7=Znion, 8=SO4
+
+region fixed_floor block EDGE EDGE EDGE EDGE 0 2 units box
+region fixed_layer block EDGE EDGE EDGE EDGE 2 5 units box
+group fixed_region_f region fixed_floor
+group fixed_region_l region fixed_layer
+group mobile subtract all fixed_region_f fixed_region_l 
+
+velocity fixed_region_f set 0 0 0
+fix freeze_f fixed_region_f setforce 0 0 0
+fix freeze_l fixed_region_l spring/self 30
+
+region elec block EDGE EDGE EDGE EDGE 10.65 EDGE units box # to E field
+group elec_ region elec # 전해질 부분만 'elec_'로 명명
+group active subtract all fixed_region_f # 가장 아래층 제외, 다른 모든 부분 'active'로 명명
+
+group Zn type 1 # Zn metal
+group znion intersect Zn elec_ #Extract only common
+set group znion charge 2.0 type 7 # Zn ion at electrolyte
+group Zn delete # 재정의
+group Zn type 1
+
+group S type 4
+set group S charge 2.4 # SO4 total charge -2
+compute SObond all coord/atom cutoff 1.6 group S # 1.6angstrom 이내 S 유무(개수)계산
+fix ex all ave/atom 1 1 1 c_SObond
+neigh_modify delay 0 every 1 check yes
+run 0
+unfix ex
+
+variable select atom "(type==3)&&(c_SObond > 0.5)" # all_O 중 조건 만족 원자 선택
+group O_SO4 variable select
+set group O_SO4 charge -1.1 type 8
+variable n_so4o equal count(O_SO4) 
+print "selected O of SO4 atoms = ${n_so4o}"
+group O_H2O type 3
+
+thermo 100
+thermo_style custom step temp pe density vol press
+
+velocity active create 300.0 10000 dist gaussian
+write_data firstdata 
+
+fix start active nvt temp 300.0 300.0 0.1
+run 500 # 0.5ps
+unfix start
+
+dump 2 all custom 1 dump_2 id type xu yu zu
+dump_modify 2 sort id
+
+fix final active nvt temp 300.0 300.0 0.1
+run 9500 # 9.5ps -> 2x2x2로 시뮬 시 99.5ps 돌리기 위해 99500으로 바꾸기
+unfix final
+undump 2
+write_data finaldata

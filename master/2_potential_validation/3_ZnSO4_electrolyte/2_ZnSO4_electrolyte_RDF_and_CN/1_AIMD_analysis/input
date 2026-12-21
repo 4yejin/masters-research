@@ -1,0 +1,41 @@
+# lammps
+units metal
+boundary p p p
+atom_style charge
+read_data finaldata
+
+pair_style zero 10
+pair_coeff * *
+
+# ----- SO4 oxygen identification -----
+group S type 3
+
+# 각 원자 주변 1.6 Å 이내의 S 개수
+compute SObond all coord/atom cutoff 1.6 group S
+
+# compute를 실제로 evaluate시키기 위한 임시 fix
+fix ex all ave/atom 1 1 1 c_SObond
+neigh_modify delay 0 every 1 check yes
+
+run 0
+
+unfix ex
+
+# type 2 O 중 S와 1.6 Å 이내에 있는 원자를 sulfate O로 선택
+variable isSO4O atom "(type==2)&&(c_SObond > 0.5)"
+group O_SO4 variable isSO4O
+
+# 반드시 4개인지 확인
+variable n_so4o equal count(O_SO4)
+print "Selected sulfate O atoms = ${n_so4o}"
+
+# sulfate oxygen 제외
+group rdf_group subtract all O_SO4
+
+# ----- RDF -----
+# Zn-H, Zn-Owater
+compute RDF_rerun rdf_group rdf 550 4 1 4 2
+
+fix rdfrerun all ave/time 1 4499 4499 c_RDF_rerun[*] file znrdf_rerun mode vector
+
+rerun dump_new_new_2 dump x y z box yes

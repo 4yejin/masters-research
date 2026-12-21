@@ -1,0 +1,26 @@
+#lammps
+units metal
+boundary p p p
+atom_style charge
+box tilt large
+read_data POSCAR_datafile
+change_box all triclinic remap units box
+
+pair_style nn
+pair_coeff * * potential_saved_bestmodel Zn H O S Sr Ti
+
+thermo 100
+thermo_style custom step pe fnorm press pxx pyy pzz lx ly lz
+
+region fixed_floor block EDGE EDGE EDGE EDGE 0.0 2.3 units box
+group fixed_region_f region fixed_floor
+variable nfix equal count(fixed_region_f)
+print "Number of fixed atoms = ${nfix}"
+fix freeze_f fixed_region_f setforce 0 0 0
+
+min_style  cg
+min_modify dmax 0.10 line quadratic
+minimize   1.0e-8 1.0e-10 10000 100000
+
+write_data finaldata
+write_dump all custom final.dump id type x y z

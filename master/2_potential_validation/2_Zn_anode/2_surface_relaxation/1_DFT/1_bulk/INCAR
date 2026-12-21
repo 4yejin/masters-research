@@ -1,0 +1,18 @@
+ENCUT = 380
+ISMEAR = 1
+SIGMA = 0.2
+EDIFF = 1E-6
+NCORE = 4
+ALGO = fast
+
+IBRION = 2
+ISIF = 3
+EDIFFG = -0.01
+NSW = 100
+POTIM = 0.5
+
+LWAVE = .FALSE.
+LCHARG = .FALSE.
+ISYM = 2
+LREAL = Auto
+PREC = Accurate

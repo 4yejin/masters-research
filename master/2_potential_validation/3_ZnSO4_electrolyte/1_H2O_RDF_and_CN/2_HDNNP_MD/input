@@ -1,0 +1,14 @@
+#lammps
+units metal
+boundary p p p
+atom_style charge
+read_data finaldata #datafile
+
+pair_style zero 10
+pair_coeff * *
+
+compute RDF_rerun all rdf 550 1 1 1 2 2 1 2 2 # 1=H, 2=O
+fix rdfrerun all ave/time 1 2000 2000 c_RDF_rerun[*] file znrdf_rerun mode vector
+
+rerun dump_new dump x y z box yes
+

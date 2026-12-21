@@ -1,0 +1,49 @@
+#lammps
+units metal
+boundary p p p
+atom_style charge
+read_data datafile # AIMD의 POSCAR file을 datafile로 변경
+timestep 0.001 # 1fs
+
+pair_style nn
+pair_coeff * * potential_saved_bestmodel H O S Zn Sr Ti O
+
+thermo 100
+thermo_style custom step temp pe density vol press 
+ 
+velocity all create 300.0 1235 dist gaussian 
+dump 1 all custom 1 dump_1 id type x y z
+dump_modify 1 sort id
+
+group S type 3
+compute SObond all coord/atom cutoff 1.6 group S # 1.6angstrom 이내 S 유무(개수)계산
+fix ex all ave/atom 1 1 1 c_SObond
+neigh_modify delay 0 every 1 check yes
+run 0
+unfix ex
+
+variable select atom "(type==2)&&(c_SObond > 0.5)" # all_O 중 조건 만족 원자 선택
+group OofSO4 variable select
+set group OofSO4 type 7
+variable n_so4o equal count(OofSO4) 
+print "selected O of SO4 atoms = ${n_so4o}"
+
+# H=1, O=2, Zn=4
+group O type 2
+group Zn type 4
+group H2O type 1 2
+group SO4 type 3 7
+run 0
+
+fix start all nvt temp 300.0 300.0 0.1
+run 500
+unfix start
+undump 1
+
+# timestep = 1fs, 1fs마다 dump저장
+dump 2 all custom 1 dump_2 id type x y z
+dump_modify 2 sort id
+fix finish all nvt temp 300.0 300.0 0.1 
+run 4500 # 4.5ps
+undump 2
+write_data finaldata # 이걸로 rerun돌리기!!!

@@ -1,0 +1,22 @@
+generate_features : False
+preprocess : False
+train_model : True
+
+params:
+        Sr: params_six
+        Ti: params_six
+        O: params_six
+        H: params_six
+        S: params_six
+        Zn: params_six
+
+neural_network :
+        nodes : 30-30
+        batch_size : 8
+        optimizer : 
+                method : Adam
+        total_epoch : 1000
+        learning_rate : 0.0001
+        use_scale : True
+        use_pca : True
+        print_structure_rmse : True

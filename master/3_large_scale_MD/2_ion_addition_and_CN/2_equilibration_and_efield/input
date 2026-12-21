@@ -1,0 +1,118 @@
+#lammps
+units metal
+boundary p p p
+atom_style charge
+read_data ../addfinal
+timestep 0.001 #1fs
+
+pair_style nn
+pair_coeff * * potential_saved_bestmodel Zn H O S Sr Ti Zn O
+neigh_modify every 1 delay 0 check yes
+
+set type 7 charge 2.0       # Zn ion
+set type 4 charge 2.4       # S in SO4
+set type 8 charge -1.1      # O in SO4
+
+group Zn_metal type 1
+group H type 2
+group O_H2O type 3
+group S type 4
+group znion type 7
+group O_SO4 type 8
+group all_zn type 1 7
+
+region slab_mid block EDGE EDGE EDGE EDGE 2.0 5.0 units box
+group zn_mid region slab_mid
+velocity zn_mid set 0.0 0.0 0.0
+fix freeze_mid zn_mid setforce 0.0 0.0 0.0
+group mobile subtract all zn_mid
+
+#----------------------------------------------------
+# 1) 움직이는 원자들 온도
+compute T_mobile mobile temp
+
+# 2) 원자별 PE 
+compute pe_per_atom all pe/atom
+
+# 3) Zn 주변 물 산소 개수(CN)
+compute cn_h2o znion coord/atom cutoff 3.0 group O_H2O
+
+# 출력 설정
+thermo 100 # 100step(0.1ps) 주기 출력 -> 거시적 시스템인 PE 뽑을 수 있음
+thermo_style custom step time temp c_T_mobile pe ke etotal press pxx pyy pzz density
+
+#------1. equilibrium----------------------------------------------
+dump 1 all custom 100 dump.lammpstrj id type x y z c_pe_per_atom c_cn_h2o
+dump_modify 1 sort id
+
+# 300 K의 초기 속도(운동 에너지)를 부여하여 MD 구동 준비
+velocity mobile create 300.0 54320 dist gaussian loop local
+
+fix nvt_mobile mobile nvt temp 300.0 300.0 0.1
+run 100000
+write_data middledata1
+
+run 100000
+write_data middledata2
+
+run 50000
+write_data middledata3
+unfix nvt_mobile
+undump 1
+
+#---------2. efield-------------------------------------------
+dump 2 all custom 100 dump2.lammpstrj id type x y z c_pe_per_atom c_cn_h2o
+dump_modify 2 sort id
+
+compute cn_zn mobile coord/atom cutoff 2.8 group all_zn
+variable ef atom "(1 - (type == 7 && c_cn_zn > 0)) * ( ((z > 20.0) && (z < 85.0)) * (-0.20) + ((z > 11.5) && (z <= 20.0)) * (-0.16) )"
+# if, (-0.15) : 0.15V/Angstrom = 1500 MV/m / Zn ion이 받는 힘 F = qE = 2(-0.15) = -0.30eV/A
+fix efield mobile efield 0.0 0.0 v_ef
+
+fix eq_nvt mobile nvt temp 300.0 300.0 0.1
+#compute temp_xy mobile temp/partial 1 1 0
+#fix_modify eq_nvt temp temp_xy
+
+variable zmax_zn equal bound(znion,zmax)
+fix stop_field all halt 1 v_zmax_zn <= 12 error continue
+
+run 200000
+write_data middata1
+run 200000
+write_data middata2
+run 200000
+unfix stop_field
+unfix efield
+unfix eq_nvt
+undump 2
+write_data middata3
+reset_timestep 0
+
+#----------------------------------------------------
+dump 3 all custom 100 dump3.lammpstrj id type x y z c_pe_per_atom c_cn_h2o
+dump_modify 3 sort id
+
+# 1. MSD : 1step마다 샘플링, 100step(0.1ps)주기 출력, 3000개 데이터 기록
+compute msd_h2o O_H2O msd
+compute msd_so4 S msd
+compute msd_znion znion msd
+
+fix m_h2o all ave/time 1 100 100 c_msd_h2o[*] file emsd_h2o.txt
+fix m_so4 all ave/time 1 100 100 c_msd_so4[*] file emsd_so4.txt
+fix m_znion all ave/time 1 100 100 c_msd_znion[*] file emsd_znion.txt
+
+# 2. RDF : 100step마다 샘플링, 1000step(1ps)주기 출력, 300개 덩어리의 데이터
+compute RawRDF all rdf 550 7 3 7 8
+fix out_rdf all ave/time 100 10 1000 c_RawRDF[*] file equil_rdf.txt mode vector
+
+# 3. density profile # ortho로 바꾸기 위해, middledata에서 tilt 손수 제거!
+compute z_chunks all chunk/atom bin/1d z lower 0.1 units box
+fix den_zn znion ave/chunk 10 100 1000 z_chunks density/number file equil_density_zn.txt
+fix den_h2o O_H2O ave/chunk 10 100 1000 z_chunks density/number file equil_density_h2o.txt
+fix den_so4 S ave/chunk 10 100 1000 z_chunks density/number file equil_density_so4.txt
+
+fix eq_nvt mobile nvt temp 300.0 300.0 0.1
+run 50000
+unfix eq_nvt
+undump 3
+write_data finaldata_efield

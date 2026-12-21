@@ -1,0 +1,45 @@
+#lammps - Step 2 : Calculate E at specific strain
+units metal
+boundary p p p
+box tilt large
+atom_style charge
+timestep 0.001
+read_data equilibrium_0K_2
+
+pair_style nn
+pair_coeff * * potential_saved_bestmodel Zn Sr Ti O H S
+
+neighbor 1.0 bin
+neigh_modify every 1 delay 0 check yes
+
+variable strain equal STRAIN_VALUE #shell script 에서 값 전달
+variable scale equal 1.0+${strain}
+print "Strain = ${strain} (scale = ${scale})"
+
+# 현재 Tilt 값들을 변수에 저장
+variable current_xy equal xy
+variable current_xz equal xz
+variable current_yz equal yz
+
+# Strain 비율만큼 Tilt 값도 증가시킴
+variable new_xy equal v_current_xy*${scale}
+variable new_xz equal v_current_xz*${scale}
+variable new_yz equal v_current_yz*${scale}
+
+# change_box 실행 (Tilt는 final을 사용하여 직접 지정)
+change_box all x scale ${scale} y scale ${scale} z scale ${scale} &
+ xy final ${new_xy} xz final ${new_xz} yz final ${new_yz} remap
+
+thermo 100
+thermo_style custom step pe press vol
+minimize 1e-8 1e-10 10000 100000 # 박스 고정된 채로 평형
+run 0
+
+# save the result
+variable V_final equal vol
+variable E_final equal pe #pe/atoms 쓰려면 V도 맞춰주어야 함
+variable P_final equal press
+print "Results : V=${V_final}Å^3, E=${E_final}eV, P=${P_final}bar"
+print "${strain} ${V_final} ${E_final} ${P_final}" append ev_data.txt
+print "Completed"
+

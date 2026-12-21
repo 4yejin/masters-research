@@ -1,0 +1,30 @@
+# LAMMPS 무시 파일
+*.dump
+*.trj
+*.xtc
+*.dcd
+log.lammps
+
+# VASP 무시 파일
+CHGCAR
+WAVECAR
+CHG
+OUTCAR
+PCDAT
+DOSCAR
+PROCAR
+XDATCAR
+
+# Python / 기타 무시 파일
+__pycache__/
+*.pyc
+*.ckpt  # 신경망 포텐셜 체크포인트 파일 등 무거운 학습 모델
+*.pth
+*.h5
+potential_saved*
+
+# 클러스터 스케줄러 및 작업 로그 파일 (o, e, pe, po 뒤에 숫자가 붙는 파일 전부 포함)
+*.o[0-9]*
+*.e[0-9]*
+*.pe[0-9]*
+*.po[0-9]*
